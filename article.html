@@ -1,0 +1,2100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>A minimal model of Self-Organisation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+
+/* ════════════════════════════════════════════════════════════════════════════
+   DESIGN TOKENS
+   ════════════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg:            #0e0e0e;
+  --bg-panel:      #161616;
+  --bg-svg:        var(--bg);       /* figure background (was #111111) */
+  --bg-code:       #111713;
+  --border:        #2a2a2a;
+  --border-subtle: #1a1a1a;
+  --border-code:   #2a5a3a;
+
+  --particle-fill:          #2a5a4a;
+  --particle-stroke:        #3aaa6a;
+  --particle-fill-collide:  #8b1a1a;
+  --particle-stroke-collide:#e05252;
+  --box-stroke:             #444444;
+  --trail-stroke:           #3aaa6a;
+
+  --text-body:    #b8b4ac;
+  --text-heading: #e8e4dc;
+  --text-h2:      #e0dcd4;
+  --text-dim:     #666660;
+  --text-dimmer:  #444440;
+  --text-note:    #f0ece4;   /* side notes (e.g. "This might take a while...") */
+  --text-mono:    #888880;
+  --text-green:   #7abf9a;
+  --text-ui:      #aaaaaa;
+
+  --btn-bg:          #1e1e1e;
+  --btn-bg-hover:    #2a2a2a;
+  --btn-bg-active:   #1a3a1a;
+  --btn-text-active: #66ff66;
+  --btn-border-active: #3a5a3a;
+
+  --accent: #4a9a7a;
+  --link:       #7abf9a;   /* hyperlinks */
+  --link-hover: #3aaa6a;
+
+  /* Body text alignment: justify (on) or left (off). Hyphenation helps justified
+     text avoid wide gaps; set it to none to turn it off. */
+  --text-align:   justify;
+  --text-hyphens: auto;
+
+  /* Snap scrolling between anchors (elements with class "snap-point").
+     y mandatory = every scroll moves to the next anchor (sections taller than
+     the window can still be scrolled through); none = normal scrolling.
+     --snap-margin is the gap left above an anchor when it snaps to the top. */
+  --scroll-snap: y mandatory;
+  --snap-margin: 2rem;
+  /* Smaller gap used by anchors with class "snap-tight" (sec-3), so its
+     success line and scroll hint fit on a laptop screen. */
+  --snap-margin-tight: 0.5rem;
+
+  --font-serif: 'Source Serif 4', Georgia, serif;
+  --font-mono:  'JetBrains Mono', monospace;
+
+  --col-text:    420px;
+  --col-vis:     380px;
+  --gap:         3rem;
+  --page-width:  calc(var(--col-text) + var(--col-vis) + var(--gap));
+  --section-gap: 5rem;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   RESET & BASE
+   ════════════════════════════════════════════════════════════════════════════ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text-body);
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 300;
+  line-height: 1.85;
+  padding-bottom: 8rem;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   PAGE HEADER
+   ════════════════════════════════════════════════════════════════════════════ */
+.page-header {
+  max-width: var(--page-width);
+  margin: 0 auto 1.75rem;
+  padding: 2rem 2rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* "Been here before?" box: fixed on screen in the right margin, level with
+   the title at the top of the page, and stays there while scrolling until
+   dismissed. Skip unlocks every locked section (unlockAll); × hides it until
+   the page is reloaded. On narrow screens (no margin to spare) it sits in
+   the top-right corner of the window, over the content. */
+.skip-box {
+  position: fixed;
+  z-index: 50;
+  top: 2.3rem;
+  left: calc(50% + var(--page-width) / 2 + 0.75rem);
+  background: var(--bg);
+  width: 9.5rem;
+  padding: 0.45rem 1.3rem 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+@media (max-width: 1220px) {
+  .skip-box { left: auto; right: 0.75rem; top: 0.75rem; }
+}
+.skip-box.gone { display: none; }
+.skip-box .skip-btn { margin-top: 0.4rem; padding: 0.15rem 0.5rem; font-size: 0.58rem; }
+.skip-box .skip-close {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.3rem;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.skip-box .skip-close:hover { color: var(--text-heading); }
+.page-header h1 {
+  font-size: 2.4rem;
+  font-weight: 600;
+  color: var(--text-heading);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.5rem;
+}
+.page-header .subtitle {
+  font-size: 1.05rem;
+  font-style: italic;
+  color: var(--text-dim);
+  margin-bottom: 0.6rem;
+}
+.page-header .byline {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   SECTION ROWS — text left, visual right
+   ════════════════════════════════════════════════════════════════════════════ */
+/* .section: two-column row. .section-full: full-width prose block.
+   Both start hidden and fade in when .visible is added. */
+.section,
+.section-full {
+  max-width: var(--page-width);
+  margin: 0 auto var(--section-gap);
+  padding: 0 2rem;
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  pointer-events: none;
+}
+.section {
+  display: grid;
+  grid-template-columns: var(--col-text) var(--col-vis);
+  gap: var(--gap);
+}
+.section.visible,
+.section-full.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* Section group — one heading over several text/visual rows */
+.section-group {
+  margin: 0 auto var(--section-gap);
+}
+.section-group > h1 {
+  max-width: var(--page-width);
+  margin: 0 auto 0.85rem;
+  padding: 0 2rem;
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: var(--text-heading);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.section-group > .section { margin-bottom: 3rem; }
+/* Full-width intro paragraph at the top of a section group */
+.section-group > .section-intro {
+  max-width: var(--page-width);
+  margin: 0 auto 1.5rem;
+  padding: 0 2rem;
+  text-align: var(--text-align);
+  hyphens: var(--text-hyphens);
+}
+
+/* Hyperlinks */
+a { color: var(--link); text-decoration: underline; text-decoration-color: rgba(122,191,154,0.4); text-underline-offset: 2px; transition: color 0.15s, text-decoration-color 0.15s; }
+a:hover { color: var(--link-hover); text-decoration-color: currentColor; }
+.section-group > .section:last-child { margin-bottom: 0; }
+
+/* Prose (text column and full-width blocks) */
+.section-text { padding-top: 0.25rem; }
+.section-text h2,
+.section-full h2 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--text-h2);
+  margin-bottom: 0.85rem;
+  letter-spacing: -0.01em;
+}
+.section-full h2 { margin-top: 1.5rem; }
+.section-text p,
+.section-full p { margin-bottom: 1.2rem; }
+.section-text p,
+.section-full p,
+.feedback-text p { text-align: var(--text-align); hyphens: var(--text-hyphens); }
+.section-text p + p,
+.section-full p + p { text-indent: 1.4em; margin-top: -0.5rem; }
+.section-text h2 + p { text-indent: 0; }
+.section-text em    { font-style: italic; color: #ccc9c0; }
+.section-text strong { font-weight: 600; color: #d8d4cc; }
+.section-text code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  color: var(--text-green);
+  background: var(--bg-code);
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+}
+
+.eq {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-green);
+  background: var(--bg-code);
+  border-left: 2px solid var(--border-code);
+  padding: 0.7rem 1.1rem;
+  margin: 1.2rem 0;
+  display: block;
+  letter-spacing: 0.03em;
+}
+
+.callout {
+  border-left: 2px solid #3a3530;
+  padding: 0.4rem 0 0.4rem 1.1rem;
+  margin: 1.5rem 0;
+  color: #888480;
+  font-style: italic;
+}
+
+/* Scroll hint — "scroll" with a bobbing arrow below it, shown when the next
+   section becomes available. Fades out (.done) once that section is revealed. */
+.scroll-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  transition: opacity 0.6s ease;
+}
+.scroll-hint .arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+  margin-top: 0.2rem;
+  animation: bob 1.4s ease-in-out infinite;
+}
+.scroll-hint.done { opacity: 0; }
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(5px); }
+}
+
+/* Feedback text — appears/changes after shear button is pressed */
+.feedback-text {
+  margin-top: 1.2rem;
+  min-height: 5rem;
+  font-size: 1.0rem;
+  line-height: 1.8;
+  transition: opacity 0.3s ease;
+}
+.feedback-text p { margin-bottom: 0.7rem; }
+.feedback-text.hidden { opacity: 0; pointer-events: none; }
+
+/* A paragraph that fades in later (add .shown; remove it to fade out again) */
+.later-note { opacity: 0; transition: opacity 0.6s ease; }
+.later-note.shown { opacity: 1; }
+
+/* Side note: sits in the right margin beside a figure control, with a small
+   arrow underneath pointing left at it. Put it inside the control's row
+   (which gets position: relative). On narrow screens it drops below the row. */
+.has-side-note { position: relative; }
+.side-note {
+  position: absolute;
+  left: calc(100% + 1rem);
+  bottom: 0.5rem;
+  width: 9rem;
+  font-family: var(--font-serif);
+  font-size: 0.85rem;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--text-note);
+  pointer-events: none;
+}
+.side-note svg { display: block; margin-top: 0.3rem; overflow: visible; }
+.side-note path { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 1240px) {
+  .side-note { position: static; width: auto; margin-top: 0.4rem; }
+  .side-note svg { display: none; }
+}
+
+/* Snap scrolling (settings in :root). Locked sections are not anchors until
+   they are unlocked, so the page never snaps to an empty, hidden section. */
+html {
+  scroll-snap-type: var(--scroll-snap);
+  scroll-padding-top: var(--snap-margin);
+}
+.snap-point:not(.locked) { scroll-snap-align: start; }
+/* Top block (header + first section) is one anchor. When it is taller than the
+   window the browser lets you scroll freely inside it before the next anchor. */
+#top-block > .section-group { margin-bottom: 3rem; }
+/* Hidden sections sit 28px lower (see .section); offset that so the snap
+   position matches where the section ends up once it has faded in. */
+.section.snap-point:not(.visible),
+.section-full.snap-point:not(.visible) { scroll-margin-top: 28px; }
+/* .snap-tight anchors snap with --snap-margin-tight instead of --snap-margin
+   (the negative margin cancels part of scroll-padding-top). */
+.snap-point.snap-tight { scroll-margin-top: calc(var(--snap-margin-tight) - var(--snap-margin)); }
+.section.snap-point.snap-tight:not(.visible) {
+  scroll-margin-top: calc(var(--snap-margin-tight) - var(--snap-margin) + 28px);
+}
+
+/* Confetti bits (see confetti() in the script) */
+.confetti-bit {
+  position: absolute;
+  width: 6px;
+  height: 9px;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* ── Inline info popups ──────────────────────────────────────────────────────
+   Usage, anywhere in running text (no JS needed):
+     <span class="info-tip" tabindex="0">
+       <span class="tip-box">Popup text, may contain <em>markup</em>.</span>
+     </span>
+   Shows a small circled "i" inline; hovering it (or focusing it with Tab)
+   shows the box above the text. Add class "tip-below" to open it downward,
+   "tip-wide" for long text. Display equations: <span class="tip-eq">…</span>.
+   ─────────────────────────────────────────────────────────────────────────── */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.15em;
+  vertical-align: 0.1em;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.7em;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1;
+  text-indent: 0;
+  cursor: help;
+  transition: background 0.15s, color 0.15s;
+}
+.info-tip::before { content: "i"; }
+.info-tip:hover,
+.info-tip:focus-visible { background: var(--accent); color: #000; outline: none; }
+
+.info-tip .tip-box {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+  color: var(--text-body);
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 300;
+  font-style: normal;
+  line-height: 1.5;
+  text-align: left;
+  text-indent: 0;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 20;
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+}
+.info-tip.tip-wide .tip-box { max-width: 24rem; }
+.info-tip .tip-box { hyphens: manual; }   /* no auto-hyphenation inherited from justified prose */
+/* Display equation inside a popup: <span class="tip-eq">…</span> (one per line) */
+.info-tip .tip-eq {
+  display: block;
+  margin: 0.35rem 0;
+  text-align: center;
+  font-size: 1.05em;
+  letter-spacing: 0.02em;
+  color: var(--text-heading);
+}
+.info-tip .tip-eq:first-of-type { margin-top: 0.6rem; }
+.info-tip .tip-eq i { font-style: italic; }
+.info-tip.tip-below .tip-box { bottom: auto; top: calc(100% + 8px); transform: translate(-50%, -4px); }
+.info-tip:hover .tip-box,
+.info-tip:focus-visible .tip-box { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* ── State words in running text (Figure 2: disordered / ordered) ─────────── */
+.state-word {
+  font-weight: 600;
+  cursor: pointer;
+  filter: saturate(0.85) brightness(0.85);   /* muted when not shown */
+  opacity: 0.6;
+  transition: filter 0.3s ease, opacity 0.3s ease;
+}
+.state-word.disordered { color: var(--particle-stroke-collide); }
+.state-word.ordered    { color: var(--particle-stroke); }
+.state-word.active     { filter: saturate(1.3) brightness(1.1); opacity: 1; }
+.state-word:hover      { opacity: 1; }
+
+/* Visual column */
+.section-visual { position: relative; }
+
+/* Text wrap (opt-in): add class "wrap" to a .section and its text flows around
+   the figure instead of staying in the left column, so long text continues
+   below the figure at full width. Remove the class to get the two-column grid
+   back. (The script moves the figure ahead of the text, as a float must come
+   first.) */
+.section.wrap { display: flow-root; }
+.section.wrap > .section-visual {
+  float: right;
+  width: var(--col-vis);
+  /* the negative right margin puts the figure exactly where the grid puts it,
+     so the text beside it keeps the grid's 420px column */
+  margin: 0 -4rem 1rem var(--gap);
+  /* above the text: a fading paragraph (opacity < 1) forms its own layer and
+     would otherwise cover the figure's controls while invisible */
+  z-index: 1;
+}
+
+/* Figure row: two figures side by side, full page width (simulation | graph) */
+.fig-row {
+  display: grid;
+  grid-template-columns: var(--col-vis) 1fr;
+  gap: 1.5rem;
+  align-items: center;
+}
+.section-full > .fig-row { margin: 2.5rem 0; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   VISUAL PANEL
+   ════════════════════════════════════════════════════════════════════════════ */
+/* Figures have no frame: they sit directly on the page background */
+.vis-panel { padding: 0; }
+.vis-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #444;
+  margin-bottom: 0.6rem;
+}
+svg.sim-svg {
+  display: block;
+  width: 100%;
+  background: var(--bg-svg);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   INTERACTIVE CONTROLS
+   ════════════════════════════════════════════════════════════════════════════ */
+.controls {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.btn-row { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+
+button.sim-btn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--btn-bg);
+  color: var(--text-ui);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+button.sim-btn:hover  { background: var(--btn-bg-hover); color: #ddd; }
+button.sim-btn.active { background: var(--btn-bg-active); color: var(--btn-text-active); border-color: var(--btn-border-active); }
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+.slider-row label { min-width: 5.5rem; color: var(--text-dim); }
+input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+.slider-row .val  { min-width: 3rem; color: var(--text-mono); text-align: right; }
+
+.sim-stat {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #555;
+  margin-top: 0.35rem;
+}
+.sim-stat span { color: #777; }
+
+
+/* Line graph (see lineGraph() in the script) */
+svg.graph-svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;          /* wider than tall */
+  background: var(--bg-svg);
+  font-family: var(--font-mono);
+}
+.graph-svg .axis path,
+.graph-svg .axis line   { stroke: var(--box-stroke); }
+.graph-svg .axis text   { fill: var(--text-mono); font-size: 10px; }
+.graph-svg .axis-title  { fill: var(--text-dim); font-size: 10px; letter-spacing: 0.06em; }
+.graph-svg .series      { fill: none; stroke: var(--particle-stroke); stroke-width: 2; stroke-linejoin: round; }
+.graph-svg .last-dot    { fill: var(--particle-stroke); stroke: var(--bg-svg); stroke-width: 2; }
+.graph-svg .cross       { stroke: #555; stroke-dasharray: 2 3; }
+.graph-svg .hover-dot   { fill: var(--particle-stroke); stroke: var(--bg-svg); stroke-width: 2; }
+.graph-tip {
+  position: absolute;
+  pointer-events: none;
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--text-body);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.1s;
+  z-index: 10;
+}
+.graph-wrap { position: relative; }
+
+</style>
+</head>
+<body>
+
+<!-- PAGE HEADER -->
+<div class="snap-point" id="top-block">
+<header class="page-header">
+  <h1>A minimal model of Self-Organisation</h1>
+  <p class="subtitle">Based on: "Random organisation in periodically driven systems" by Corte et al.</p>
+  <div class="skip-box" id="skip-box">
+    <button class="skip-close" id="skip-close" aria-label="Dismiss">×</button>
+    Been here before? Click here to skip the interactive bits and unlock the entire article.
+    <div><button class="sim-btn skip-btn" id="skip-btn">Skip</button></div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION 1 — introduce the system
+     Visible immediately. Scripted animation loops alongside the text.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section-group" id="grp-1">
+  <!-- Intro: full width, above the heading and the first row -->
+  <p class="section-intro">
+        A term that is often thrown around a lot in complex systems research is 'self-organisation'. 
+        But what does it actually mean? Based on <a href="https://www.nature.com/articles/nphys891" target="_blank" rel="noopener">this wonderful paper</a> 
+        by Laurent Corte, Paul Chaikin, Jerry Gollub, and David Pine, 
+        this interactive article aims to explain self-organisation through a very simple model!
+  </p>
+
+  <h1>A simple game</h1>
+
+  <div class="section wrap visible" id="sec-1">
+    <div class="section-text">
+      <p>
+        On the left here is a simple system that can be used to demonstrate self-organisation! It consists of a box that 
+        can be deformed or sheared to the left, and particles which also move when the box is deformed. The distance that each particle
+        moves towards the left depends on its vertical position in the box - 
+        a particle near the top moves the furthest, while one near the bottom is almost stationary.<span class="info-tip" tabindex="0"><span class="tip-box">The trails show how far each particle moves!</span></span> 
+        During this motion (or even before it) particles might 'collide' with each other if their positions overlap!
+      </p>
+    </div>
+    <div class="section-visual">
+      <div class="vis-panel">
+        <svg class="sim-svg" id="anim-1" height="280"></svg>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div><!-- /top-block -->
+
+<!-- Second row of "A simple game" — revealed on scroll; the coloured words drive figure 2 -->
+<div class="section-group" id="grp-1b">
+  <div class="section wrap reveal-on-scroll snap-point" id="sec-1b">
+    <div class="section-text">
+      <p>
+        If we randomly place a large number of particles in the box, many of them may overlap initially or collide with each other
+        when the box is deformed. We might call this a 
+        '<span class="state-word disordered active" role="button" tabindex="0" data-state="dis">disordered</span>' 
+        state of the box, while an '<span class="state-word ordered" role="button" tabindex="0" data-state="ord">ordered</span>' 
+        state would be one where there are very few or no collisions between the particles!
+      </p>
+    </div>
+    <div class="section-visual">
+      <div class="vis-panel">
+        <svg class="sim-svg" id="anim-1b" height="280"></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION 2 — interactive drag panel
+     Revealed when scrolled into view.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section wrap reveal-on-scroll snap-point" id="sec-2">
+  <div class="section-text">
+    <h2>Avoid all collisions!</h2>
+    <p>
+      Let's play a simple game. Your objective is to arrange the particles in the box in such a way 
+      that there are no collisions or overlaps, both in the initial state of the box, and after it is deformed! 
+      You can move the particles by clicking and dragging them. 
+      Try to arrange them in a configuration where there will be no overlaps, and when you think you've got it, 
+      go ahead and press the shear button to see how well you did.
+    </p>
+    <!-- Feedback area: changes based on outcome each time user presses Shear -->
+    <div class="feedback-text hidden" id="drag-feedback"></div>
+    <!-- Success paragraph: appears below the feedback above (or the main paragraph) -->
+    <div class="feedback-text hidden" id="drag-success" style="min-height: 0;"></div>
+  </div>
+  <div class="section-visual">
+    <div class="vis-panel">
+      <svg class="sim-svg" id="svg-drag" height="300"></svg>
+      <div class="controls">
+        <div class="btn-row">
+          <button class="sim-btn" id="btn-shear-drag">Shear</button>
+          <button class="sim-btn" id="btn-reset-drag">Reset</button>
+        </div>
+        <div class="sim-stat">
+          Cycles <span id="drag-cycles">0</span>
+          &nbsp;|&nbsp;
+          Collisions <span id="drag-coll">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION 2b — organisation through central control
+     Locked until the drag game is solved; then revealed on scroll.
+     The figure animation starts the first time the section is revealed.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section wrap snap-point locked" id="sec-central">
+  <div class="section-text">
+    <h2>Organisation through central control</h2>
+    <p>
+      What you just did was an example of organisation by an external, central controller - external because the 'controller' (you) 
+      is not part of the system, and 'central' because you have information about the entire system since you can see all the particles 
+      before moving any of them. Self-organisation is best understood in contrast to such organisation through central control, 
+      as we shall see when we return to it in a bit. 
+    </p>
+    <p>
+      Organising a system through central control requires combining various skills, including pattern recognition, 
+      and predicting the trajectories of particles. When you move each
+      particle, you not only ensure that it does not overlap with other particles, but also that it
+      won't overlap when displaced! You also need to plan ahead to ensure that
+      there will be enough space to arrange the particles without crowding specific regions. In
+      other words, you must make both micro-adjustments to prevent overlaps, and macro-adjustments to
+      create a homogeneous spread of particles using your awareness of the entire system. That is how we
+      usually think of organisation: an invisible hand making adjustments based on a global awareness of
+      the system.
+    </p>
+    <p>
+      We can also come up with algorithms that can automate the process of organising this system through 
+      central control, like the one being used in Figure 3! Designing these algorithms, however, can be a 
+      complicated process, and making them efficient can be even harder. But luckily for us, with a few 
+      simple tweaks, we can leave the task of organisation to the system itself!
+    </p>
+  </div>
+  <div class="section-visual">
+    <div class="vis-panel">
+      <div class="vis-label">Figure 3 — an algorithm that organises the system</div>
+      <svg class="sim-svg" id="svg-central" height="280"></svg>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION 3 — auto simulation (self-organisation)
+     Locked until the drag game is solved; then revealed on scroll.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section wrap snap-point snap-tight locked" id="sec-3">
+  <div class="section-text">
+    <h2>Self-organisation through local interactions</h2>
+    <p>
+      Consider a modified version of the game - one which plays itself! Instead of manually moving
+      the particles, we randomly displace any colliding particles by a distance equal to
+      their radius. We also apply periodic boundary conditions so that any particle pushed out of the left boundary
+      comes back in through the right one, and similarly with the top and bottom boundaries. 
+      <span class="info-tip tip-wide" tabindex="0"><span class="tip-box">The boundary conditions are applied with
+        respect to the center of a particle, not the edge, which is why particles sometimes appear
+        to peek out of the box a little. The position of a particle that escapes the
+        boundary is 'wrapped' around so that it appears the same distance away from the opposite boundary. The equations
+        below show how the wrapped positions are calculated:
+        <span class="tip-eq"><i>x</i>′ = <i>x</i> − <i>l</i>&thinsp;⌊<i>x</i>&thinsp;/&thinsp;<i>l</i>⌋</span>
+        <span class="tip-eq"><i>y</i>′ = <i>y</i> − <i>l</i>&thinsp;⌊<i>y</i>&thinsp;/&thinsp;<i>l</i>⌋</span>
+        Here, <i>l</i> is the box length, <i>x</i> and <i>y</i> are the unwrapped coordinates, and <i>x</i>′ 
+        and <i>y</i>′ are the wrapped coordinates. 
+      </span></span> 
+      This is a common trick to ensure that all particles experience a similar environment, 
+      and to eliminate any boundary effects. Let us run a simulation with this simple rule, and see what happens. Click the 'play' button to 
+      start the simulation. 
+    </p>
+    <!-- Appears when a cycle has no collisions -->
+    <div class="feedback-text hidden" id="auto-success" style="min-height: 0;">
+      <p><b>The system has organised itself! This is exactly what we mean by <i>self organisation!</i> </b> <div class="scroll-hint">Scroll<span class="arrow">↓</span></div> </p>
+    </div>
+  </div>
+  <div class="section-visual">
+    <div class="vis-panel">
+      <svg class="sim-svg" id="svg-auto" height="300"></svg>
+      <div class="controls">
+        <div class="btn-row">
+          <button class="sim-btn" id="btn-playpause">Play</button>
+          <button class="sim-btn" id="btn-step">Step</button>
+          <button class="sim-btn" id="btn-reset-auto">Reset</button>
+        </div>
+        <div class="slider-row has-side-note">
+          <label>Play speed</label>
+          <input type="range" id="sl-speed" min="0.25" max="6.0" step="0.25" value="1.0">
+          <span class="val" id="vl-speed">1×</span>
+          <!-- Fades in after Play has been pressed and 3 cycles have run; fades out once organised -->
+          <div class="side-note later-note" id="auto-slow-note">
+            This might take a while... use the speed slider to increase the speed of the simulation.
+            <svg width="40" height="18" viewBox="0 0 40 18"><path d="M34 1 C34 12 22 15 4 15 M9 11 L4 15 L9 18"/></svg>
+          </div>
+        </div>
+        <div class="sim-stat">
+          Cycle <span id="cycle-count">0</span>
+          &nbsp;|&nbsp;
+          Collisions this cycle <span id="coll-count">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     STATIC AND DYNAMIC EQUILIBRIUM — one continuous full-width section:
+     prose, the static-equilibrium simulation (svg-active, λ = 0.25) with its
+     active-particles graph, a paragraph, then the dynamic-equilibrium
+     simulation (svg-dyn, higher strain) with its graph.
+     Locked until the local-interactions simulation organises itself; then revealed on scroll.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section-full snap-point locked" id="sec-lorem">
+  <p>
+    Intuitively, we expect random displacements to increase the amount of disorder in the system. But, 
+    here we see an example of randomness leading to order through local interactions!
+  </p>
+  <p>
+    One way to think about what is happening here is in terms of 'attractive states'. These are states that 
+    the system naturally moves towards, and which are hard to get out from. In this case, 
+    if two particles do not overlap, they return to their original positions after being sheared. The non-overlapping 
+    state is thus <b>stable</b>, and particles in it will not become unstable again unless other unstable particles collide with 
+    them. While the random displacements given to colliding particles do not have a preference between order and disorder, if they 
+    just so happen to separate two particles, those particles will then be less likely to become active again, which makes the stable or 
+    non-overlapping state 'attractive'!
+  </p>
+  <p>
+    As a result of this, the number of unstable or overlapping particles <b>decreases</b> over time. If the box has enough space 
+    for all the particles to be arranged without any overlaps, and the amount by which the box is sheared or deformed is small enough, 
+    the number of unstable particles will fall until there are 
+    no more overlaps and the state of the box will stop changing. This is called a static equilibrium, since 
+    there are no more changes that occur in the system. The simulation below shows one such system that can reach a static equilibrium. 
+    The adjacent graph plots the number of active particles against the time, and you will find that the curve slowly decreases 
+    and eventually reaches zero. 
+  </p>
+  <div class="fig-row">
+    <div class="vis-panel section-visual">
+      <div class="vis-label">Interactive — static equilibrium</div>
+      <svg class="sim-svg" id="svg-active" height="300"></svg>
+      <div class="controls">
+        <div class="btn-row">
+          <button class="sim-btn" id="btn-playpause-active">Play</button>
+          <button class="sim-btn" id="btn-step-active">Step</button>
+          <button class="sim-btn" id="btn-reset-active">Reset</button>
+        </div>
+        <div class="slider-row">
+          <label>Play speed</label>
+          <input type="range" id="sl-speed-active" min="0.25" max="6.0" step="0.25" value="1.0">
+          <span class="val" id="vl-speed-active">1×</span>
+        </div>
+        <div class="sim-stat">
+          Cycle <span id="cycle-count-active">0</span>
+          &nbsp;|&nbsp;
+          Collisions this cycle <span id="coll-count-active">0</span>
+        </div>
+      </div>
+    </div>
+    <div class="vis-panel">
+      <div class="vis-label">Active particles (at full shear) vs cycle</div>
+      <div class="graph-wrap">
+        <svg class="graph-svg" id="graph-active"></svg>
+      </div>
+    </div>
+  </div>
+  <p>
+    But increase the number of particles, or the distance by which the box is sheared or bent, and you will find that the system is very unlikely
+    to organise itself into a stable state. If the initial state contains a large number of active particles, the system will still try to minimise this
+    number, but it cannot reach an entirely static equilibrium where there are no more active particles. Instead, it reaches some minimum number of active particles, 
+    and oscillates around this value indefinitely. This is called a 'dynamic' equilibrium, since the state of the system keeps changing, but not in a meaningful way! 
+    The simulation below shows one such system that is not capable of reaching a fully ordered state and achieves a dynamic equilibrium instead. 
+  </p>
+  <div class="fig-row">
+    <div class="vis-panel section-visual">
+      <div class="vis-label">Interactive — dynamic equilibrium</div>
+      <svg class="sim-svg" id="svg-dyn" height="300"></svg>
+      <div class="controls">
+        <div class="btn-row">
+          <button class="sim-btn" id="btn-playpause-dyn">Play</button>
+          <button class="sim-btn" id="btn-step-dyn">Step</button>
+          <button class="sim-btn" id="btn-reset-dyn">Reset</button>
+        </div>
+        <div class="slider-row">
+          <label>Play speed</label>
+          <input type="range" id="sl-speed-dyn" min="0.25" max="6.0" step="0.25" value="1.0">
+          <span class="val" id="vl-speed-dyn">1×</span>
+        </div>
+        <div class="sim-stat">
+          Cycle <span id="cycle-count-dyn">0</span>
+          &nbsp;|&nbsp;
+          Collisions this cycle <span id="coll-count-dyn">0</span>
+        </div>
+      </div>
+    </div>
+    <div class="vis-panel">
+      <div class="vis-label">Active particles (over the cycle) vs cycle</div>
+      <div class="graph-wrap">
+        <svg class="graph-svg" id="graph-dyn"></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION — More about the model: free-play simulation (all settings),
+     draggable particles, active-particles graph.
+     Locked and unlocked together with sec-lorem; then revealed on scroll.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section-full snap-point locked" id="sec-more">
+  <h2>More about the model</h2>
+  <p>
+    The simulation below gives you complete control over the model. You can change the number of particles, their size, 
+    the random displacement given to colliding particles, the shear amplitude applied to the box, and the speed of the 
+    simulation. You can also drag the particles around manually to rerarrange them. 
+  </p>
+  <p>
+    Try to figure out how each of these parameters affects the behavior of the system and the level of organisation achieved by playing 
+    around with the simulation!
+  </p>
+  <div class="fig-row">
+    <div class="vis-panel section-visual">
+      <div class="vis-label">Interactive — try your own settings</div>
+      <svg class="sim-svg" id="svg-more" height="300"></svg>
+      <div class="controls">
+        <div class="btn-row">
+          <button class="sim-btn" id="btn-playpause-more">Play</button>
+          <button class="sim-btn" id="btn-step-more">Step</button>
+          <button class="sim-btn" id="btn-reset-more">Reset</button>
+        </div>
+        <div class="slider-row">
+          <label>Particles</label>
+          <input type="range" id="sl-n-more" min="5" max="200" step="1" value="50">
+          <span class="val" id="vl-n-more">50</span>
+        </div>
+        <div class="slider-row">
+          <label>Radius</label>
+          <input type="range" id="sl-r-more" min="0.01" max="0.08" step="0.005" value="0.04">
+          <span class="val" id="vl-r-more">0.040</span>
+        </div>
+        <div class="slider-row">
+          <label>Shear λ</label>
+          <input type="range" id="sl-lambda-more" min="0.05" max="1.0" step="0.01" value="0.25">
+          <span class="val" id="vl-lambda-more">0.25</span>
+        </div>
+        <div class="slider-row">
+          <label>Displacement</label>
+          <input type="range" id="sl-disp-more" min="0.1" max="3.0" step="0.05" value="1.0">
+          <span class="val" id="vl-disp-more">1.00 r</span>
+        </div>
+        <div class="slider-row">
+          <label>Play speed</label>
+          <input type="range" id="sl-speed-more" min="0.25" max="6.0" step="0.25" value="1.0">
+          <span class="val" id="vl-speed-more">1×</span>
+        </div>
+        <div class="sim-stat">
+          Cycle <span id="cycle-count-more">0</span>
+          &nbsp;|&nbsp;
+          Collisions this cycle <span id="coll-count-more">0</span>
+        </div>
+      </div>
+    </div>
+    <div class="vis-panel">
+      <div class="vis-label">Active particles (at full shear) vs cycle</div>
+      <div class="graph-wrap">
+        <svg class="graph-svg" id="graph-more"></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SECTION — So, what is self-organisation? (placeholder text)
+     Locked and unlocked together with sec-lorem; then revealed on scroll.
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="section-full snap-point locked" id="sec-what">
+  <h2>So, what is self-organisation?</h2>
+  <p>
+    To summarise: self-organisation is the phenomenon where a system organises itself through 
+    local interactions between its components, as opposed to organisation by an external controller 
+    with a global awareness of the system. 
+  </p>
+  <p>
+    The simple model we saw here is not the only system where we observe this phenomenon. Many natural systems show self-organisation.
+    Examples include a flock of birds which shows coordinated movement, an ant colony foraging for food and delegating work among its members, 
+    or fireflies syncing their flashing spontaneously! All of these systems have one thing in common, which is a lack of a central 'controller' -- 
+    none of the birds in a flock serves as a leader, nor any of the ants or the fireflies. The process of organisation takes place
+    entirely through small, local interactions, which is what makes self-organisation ubiquitous in nature! 
+  </p>
+
+  <p>
+    The most fascinating example of self-organisation might be life itself! It is known that if you place a bunch of lipid molecules in water, 
+    they self-organise into a bilayer, which can turn into a spherical cell given enough time. The earliest living cells may have thus been a result 
+    of spontaneous self-organisation! It is a phenomenon that is truly all around us, and understanding it may be key to uncovering our origins!
+  </p>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SCRIPT — do not edit unless changing physics or interaction logic
+     ══════════════════════════════════════════════════════════════════════════ -->
+<script>
+
+// ════════════════════════════════════════════════════════════════════════════
+// 1. CONSTANTS
+// ════════════════════════════════════════════════════════════════════════════
+const L         = 1.0;
+const R_MAX     = 0.08;
+const ANIM_MS   = 600;
+const ANIM_RET  = 450;
+const PAUSE_MS  = 300;
+const AUTO_GAP  = 350;
+const DISP_ANIM = 250;
+
+// ════════════════════════════════════════════════════════════════════════════
+// 2. PURE PHYSICS
+// ════════════════════════════════════════════════════════════════════════════
+function wrap(v) { v = v % L; return v < 0 ? v + L : v; }
+
+function distPeriodic(a, b) {
+  let dx = a.x - b.x, dy = a.y - b.y;
+  dx -= Math.round(dx / L) * L;
+  dy -= Math.round(dy / L) * L;
+  return Math.hypot(dx, dy);
+}
+
+function distRaw(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// Does particle d overlap any other particle in pts? (non-periodic)
+function overlapsAny(d, pts, r) {
+  return pts.some(o => o.id !== d.id && distRaw(o, d) < 2 * r);
+}
+
+// Set .colliding on every particle that overlaps another; returns pts
+function markOverlaps(pts, r) {
+  pts.forEach(p => p.colliding = overlapsAny(p, pts, r));
+  return pts;
+}
+
+function applyShear(particles, lambda) {
+  return particles.map(p => ({ ...p, x: p.x + lambda * (1 - p.y) }));
+}
+
+// Used by the autonomous panel: overlap at rest (periodic) or at full shear
+function detectCollisionsBoth(unsheared, lambda, r) {
+  const sheared = applyShear(unsheared, lambda);
+  unsheared.forEach(p => p.colliding = false);
+  for (let i = 0; i < unsheared.length; i++) {
+    for (let j = i+1; j < unsheared.length; j++) {
+      if (distPeriodic(unsheared[i], unsheared[j]) < 2*r ||
+          distRaw(sheared[i], sheared[j]) < 2*r) {
+        unsheared[i].colliding = true;
+        unsheared[j].colliding = true;
+      }
+    }
+  }
+  return unsheared.filter(p => p.colliding).length;
+}
+
+// Periodic distance between a and b in the box sheared by lambda
+// (Lees–Edwards: the image above/below is shifted by lambda in x)
+function distSheared(a, b, lambda) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  let best = Infinity;
+  for (let m = -1; m <= 1; m++) {
+    const DY = dy + m * L;
+    let DX = dx - lambda * DY;
+    DX -= Math.round(DX / L) * L;
+    best = Math.min(best, Math.hypot(DX, DY));
+  }
+  return best;
+}
+
+// Used by the dynamic-equilibrium box: a pair collides if it overlaps anywhere
+// in the deformation (λ sampled from 0 to lambda, fine enough that no pass is
+// missed), with periodic boundaries in the sheared box. Returns the count.
+function detectCollisionsPath(unsheared, lambda, r) {
+  const steps = Math.max(20, Math.ceil(lambda / (0.25 * r)));
+  unsheared.forEach(p => p.colliding = false);
+  for (let i = 0; i < unsheared.length; i++) {
+    for (let j = i+1; j < unsheared.length; j++) {
+      for (let k = 0; k <= steps; k++) {
+        if (distSheared(unsheared[i], unsheared[j], lambda * k / steps) < 2*r) {
+          unsheared[i].colliding = true;
+          unsheared[j].colliding = true;
+          break;
+        }
+      }
+    }
+  }
+  return unsheared.filter(p => p.colliding).length;
+}
+
+function displaceColliders(particles, mag) {
+  return particles.map(p => {
+    if (!p.colliding) return { ...p };
+    const a = Math.random() * 2 * Math.PI;
+    return { ...p, x: wrap(p.x + mag*Math.cos(a)), y: wrap(p.y + mag*Math.sin(a)), colliding: false };
+  });
+}
+
+function makeParticles(n) {
+  return Array.from({length: n}, (_, i) => ({
+    id: i, x: Math.random(), y: Math.random(), colliding: false
+  }));
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 3. RENDERER
+// ════════════════════════════════════════════════════════════════════════════
+const CS = getComputedStyle(document.documentElement);
+const css = name => CS.getPropertyValue(name).trim();
+const TOKEN = {
+  particleFill:    css('--particle-fill'),
+  particleStroke:  css('--particle-stroke'),
+  particleFillC:   css('--particle-fill-collide'),
+  particleStrokeC: css('--particle-stroke-collide'),
+  boxStroke:       css('--box-stroke'),
+  trailStroke:     css('--trail-stroke'),
+};
+const RED   = [TOKEN.particleFillC, TOKEN.particleStrokeC];   // [fill, stroke]
+const GREEN = [TOKEN.particleFill,  TOKEN.particleStroke];
+const colorsOf = d => d.colliding ? RED : GREEN;
+
+// ── Trails ──────────────────────────────────────────────────────────────────
+// Optional per-box feature: a line from each particle's undeformed position to
+// its current (sheared) position. Off by default. Turn on with
+// buildSVG(svgEl, { trails: true }) or setTrails(svgEl, true); off with
+// setTrails(svgEl, false). drawFrame and animateShear draw them automatically.
+const TRAILS = new WeakMap();   // svgEl -> { g: d3 <g> of trail lines, on: bool }
+
+function setTrails(svgEl, on) {
+  const t = TRAILS.get(svgEl);
+  if (!t) return;
+  t.on = on;
+  t.g.style("display", on ? null : "none");
+}
+
+function drawTrails(svgEl, pts, lambda) {
+  const t = TRAILS.get(svgEl);
+  if (!t || !t.on) return;
+  const { scale, ox, oy } = measure(svgEl);
+  const sel = t.g.selectAll("line").data(pts, d => d.id);
+  sel.enter().append("line")
+      .attr("stroke", TOKEN.trailStroke)
+      .attr("stroke-opacity", 0.45)
+      .attr("stroke-width", 2)
+      .attr("stroke-linecap", "round")
+    .merge(sel)
+      .attr("x1", d => ox + (d.x - lambda * (1 - d.y)) * scale)   // undeformed position
+      .attr("y1", d => oy + d.y * scale)
+      .attr("x2", d => ox + d.x * scale)
+      .attr("y2", d => oy + d.y * scale);
+  sel.exit().remove();
+}
+
+function buildSVG(svgEl, opts = {}) {
+  const svg = d3.select(svgEl);
+  const boxPoly = svg.append("polygon").attr("fill","none").attr("stroke",TOKEN.boxStroke).attr("stroke-width",1);
+  TRAILS.set(svgEl, { g: svg.append("g").attr("class", "trails"), on: false });   // under the particles
+  setTrails(svgEl, !!opts.trails);
+  const circleGroup = svg.append("g");
+  return { svg, boxPoly, circleGroup };
+}
+
+// ── Box sizing ──────────────────────────────────────────────────────────────
+// Default: the unsheared box is centred. setShearFit(svgEl, lambdaMax) sizes
+// the box so the fully sheared shape (width 1 + lambdaMax) stays in frame,
+// shifting it left. With centre = true it keeps that size but stays centred
+// (for boxes that never shear but should match a sheared figure's size).
+const SHEAR_FIT = new WeakMap();   // svgEl -> { lamMax, centre }
+function setShearFit(svgEl, lambdaMax, centre = false) { SHEAR_FIT.set(svgEl, { lamMax: lambdaMax, centre }); }
+
+// Wrapped view (periodic picture): the box shears as usual, and particles that
+// leave it through one slanted side are wrapped back in through the other, so
+// they always stay inside the sheared parallelogram. Combine with setShearFit
+// so the fully sheared box fits in the frame.
+const WRAP_VIEW = new WeakSet();
+function setWrapView(svgEl) { WRAP_VIEW.add(svgEl); }
+function viewOf(svgEl, pts, lambda) {
+  if (!WRAP_VIEW.has(svgEl)) return { pts, lambda };
+  return { pts: pts.map(p => ({ ...p, x: lambda * (1 - p.y) + wrap(p.x - lambda * (1 - p.y)) })), lambda };
+}
+
+function measure(svgEl) {
+  const w = svgEl.getBoundingClientRect().width, h = svgEl.clientHeight;
+  const fit = SHEAR_FIT.get(svgEl);
+  const span = fit ? 1 + fit.lamMax : 1;                  // widest extent of the box
+  const scale = Math.min(w / span, h) * 0.82;
+  const ox = (fit && !fit.centre) ? (w - scale * span) / 2 : (w - scale) / 2;
+  return { scale, ox, oy: (h - scale) / 2 };
+}
+
+function boxPoints(lambda, ox, oy, scale) {
+  return [[lambda,0],[1+lambda,0],[1,1],[0,1]]
+    .map(([sx,sy]) => `${ox+sx*scale},${oy+sy*scale}`).join(" ");
+}
+
+function drawFrame(svgEl, boxPoly, circleGroup, pts, r, lambda) {
+  ({ pts, lambda } = viewOf(svgEl, pts, lambda));
+  const { scale, ox, oy } = measure(svgEl);
+  boxPoly.attr("points", boxPoints(lambda, ox, oy, scale));
+  drawTrails(svgEl, pts, lambda);
+  const sel = circleGroup.selectAll("circle").data(pts, d => d.id);
+  sel.enter().append("circle").merge(sel)
+    .attr("r",            r * scale)
+    .attr("cx",           d => ox + d.x * scale)
+    .attr("cy",           d => oy + d.y * scale)
+    .attr("fill",         d => colorsOf(d)[0])
+    .attr("stroke",       d => colorsOf(d)[1])
+    .attr("stroke-width", 1.5);
+  sel.exit().remove();
+}
+
+// colorOf (optional): (d, pts, lam, t) => [fill, stroke]. Default colours by d.colliding.
+function animateShear(svgEl, boxPoly, circleGroup, base, r, lam0, lam1, dur, onDone, colorOf = colorsOf) {
+  const { scale, ox, oy } = measure(svgEl);
+  const t0 = performance.now();
+  function frame(now) {
+    const t   = Math.min((now - t0) / dur, 1);
+    const lam = lam0 + (lam1 - lam0) * d3.easeCubicInOut(t);
+    const v   = viewOf(svgEl, applyShear(base, lam), lam);
+    const pts = v.pts;
+    boxPoly.attr("points", boxPoints(v.lambda, ox, oy, scale));
+    drawTrails(svgEl, pts, v.lambda);
+    const cols = pts.map(d => colorOf(d, pts, lam, t));
+    circleGroup.selectAll("circle").data(pts, d => d.id)
+      .attr("cx", d => ox + d.x * scale)
+      .attr("cy", d => oy + d.y * scale)
+      .attr("r",  r * scale)
+      .attr("fill",   (d, k) => cols[k][0])
+      .attr("stroke", (d, k) => cols[k][1]);
+    if (t < 1) requestAnimationFrame(frame); else onDone();
+  }
+  requestAnimationFrame(frame);
+}
+
+function animateDisplace(svgEl, boxPoly, circleGroup, oldPts, newPts, r, dur, onDone) {
+  const t0 = performance.now();
+  function frame(now) {
+    const t = Math.min((now - t0) / dur, 1);
+    const e = d3.easeCubicOut(t);
+    const interp = oldPts.map((op, i) => ({
+      ...newPts[i],
+      x: op.x + (newPts[i].x - op.x) * e,
+      y: op.y + (newPts[i].y - op.y) * e
+    }));
+    drawFrame(svgEl, boxPoly, circleGroup, interp, r, 0);
+    if (t < 1) requestAnimationFrame(frame); else onDone();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ── Live collision colouring for one shear cycle ────────────────────────────
+// Shared by figure 1 and the drag panel. Call before each cycle, after
+// markOverlaps() has set .colliding for the rest positions.
+//   out  — on the way out, a particle turns red on its first overlap and stays red
+//   back — on the way back, red fades to green, except particles overlapping at rest
+//   hit  — ids that turned red this cycle
+function shearCycleColors(r) {
+  const hit = new Set();
+  const fadeFill   = d3.interpolateRgb(TOKEN.particleFillC,   TOKEN.particleFill);
+  const fadeStroke = d3.interpolateRgb(TOKEN.particleStrokeC, TOKEN.particleStroke);
+  return {
+    hit,
+    out(d, pts) {
+      if (!hit.has(d.id) && overlapsAny(d, pts, r)) hit.add(d.id);
+      return hit.has(d.id) ? RED : GREEN;
+    },
+    back(d, pts, lam, t) {
+      if (d.colliding) return RED;
+      if (!hit.has(d.id)) return GREEN;
+      const e = d3.easeCubicInOut(t);
+      return [fadeFill(e), fadeStroke(e)];
+    },
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 4. SCRIPTED ANIMATION
+//    Loops: shear out → hold at full shear → shear back → pause.
+//    Particles are coloured live (see shearCycleColors). No displacement.
+//    cfg: { lambda, r, trails, fitShear, holdMs, pauseMs }
+// ════════════════════════════════════════════════════════════════════════════
+function scriptedAnim(svgId, initParticles, cfg) {
+  const svgEl = document.getElementById(svgId);
+  if (!svgEl) return { stop: () => {} };
+  const { boxPoly, circleGroup } = buildSVG(svgEl, { trails: !!cfg.trails });
+  if (cfg.fitShear) setShearFit(svgEl, cfg.lambda);
+  const particles = markOverlaps(initParticles.map(p => ({ ...p })), cfg.r);   // overlapping at rest → red throughout
+  const holdMs  = cfg.holdMs  ?? PAUSE_MS * 2.5;
+  const pauseMs = cfg.pauseMs ?? 1600;
+  let running = true;
+
+  function cycle() {
+    if (!running) return;
+    const c = shearCycleColors(cfg.r);
+    animateShear(svgEl, boxPoly, circleGroup, particles, cfg.r, 0, cfg.lambda, ANIM_MS, () =>
+      setTimeout(() =>
+        animateShear(svgEl, boxPoly, circleGroup, particles, cfg.r, cfg.lambda, 0, ANIM_RET, () =>
+          setTimeout(cycle, pauseMs), c.back),
+      holdMs), c.out);
+  }
+  drawFrame(svgEl, boxPoly, circleGroup, particles, cfg.r, 0);
+  setTimeout(cycle, 600);
+  return { stop: () => { running = false; } };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 5. SLIDER HELPERS
+// ════════════════════════════════════════════════════════════════════════════
+function bindSlider(id, valId, fmt, onChange) {
+  const sl = document.getElementById(id);
+  const vl = document.getElementById(valId);
+  if (!sl || !vl) return () => 0;
+  vl.textContent = fmt(parseFloat(sl.value));
+  sl.addEventListener("input", () => {
+    vl.textContent = fmt(parseFloat(sl.value));
+    if (onChange) onChange(parseFloat(sl.value));
+  });
+  return () => parseFloat(sl.value);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 6. STORY CONTROLLER
+// ════════════════════════════════════════════════════════════════════════════
+// revealOnScroll(el, onReveal?): el fades in (gets .visible) the first time it
+// is scrolled into view, then onReveal runs. Sections with class
+// .reveal-on-scroll are registered at load; locked sections (sec-3, sec-lorem)
+// are registered when the drag game is solved.
+const REVEAL_CALLBACKS = new WeakMap();
+const revealObserver = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add("visible");
+    revealObserver.unobserve(e.target);
+    const cb = REVEAL_CALLBACKS.get(e.target);
+    if (cb) cb();
+  });
+}, { threshold: 0.2 });
+
+function revealOnScroll(el, onReveal) {
+  if (!el) return;
+  if (onReveal) REVEAL_CALLBACKS.set(el, onReveal);
+  revealObserver.observe(el);
+}
+
+document.querySelectorAll(".reveal-on-scroll").forEach(el => revealOnScroll(el));
+
+// Wrapped sections (.section.wrap): put the figure before the text so the
+// floated figure has the text flow around it (see the CSS for .wrap).
+document.querySelectorAll(".section.wrap > .section-visual").forEach(v => v.parentNode.prepend(v));
+
+// ── Confetti ────────────────────────────────────────────────────────────────
+// confetti(containerEl): a small burst of coloured bits from the middle of a
+// positioned container (position: relative). Bits remove themselves when done.
+function confetti(container, count = 36) {
+  if (!container) return;
+  const w = container.clientWidth, h = container.clientHeight;
+  const colors = [TOKEN.particleStroke, "#7abf9a", "#e8e4dc", "#d9b44a", "#4a9a7a"];
+  for (let i = 0; i < count; i++) {
+    const bit = document.createElement("span");
+    bit.className = "confetti-bit";
+    bit.style.background = colors[i % colors.length];
+    bit.style.left = (w / 2) + "px";
+    bit.style.top  = (h * 0.4) + "px";
+    container.appendChild(bit);
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
+    const v   = 70 + Math.random() * 90;
+    const dx  = Math.cos(ang) * v, dy = Math.sin(ang) * v;
+    const rot = Math.random() * 720 - 360;
+    bit.animate([
+      { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${rot / 2}deg)`, opacity: 1, offset: 0.4 },
+      { transform: `translate(${dx * 1.3}px, ${dy + 150}px) rotate(${rot}deg)`, opacity: 0 }
+    ], { duration: 1100 + Math.random() * 500, easing: "cubic-bezier(.2,.6,.4,1)" })
+      .onfinish = () => bit.remove();
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 7. FIGURE 1 — looping shear with trails
+// ════════════════════════════════════════════════════════════════════════════
+// 15 particles, radius 0.08 (2r = 0.16), λ = 0.35.
+// Colliding at full shear: 0–1–2 (a chain of three) and 3–4. Each of these
+// pairs is apart at rest (0.165–0.170) and overlaps at full shear (~0.152–0.153).
+// 5–6 overlap already at rest (0.095–0.101 apart), so they stay red throughout.
+// Every other pair stays ≥ 0.184 apart throughout the shear.
+scriptedAnim("anim-1",
+  [
+    {id:0, x:0.1475,y:0.1411,colliding:false},{id:1, x:0.2272,y:0.2913,colliding:false},
+    {id:2, x:0.2965,y:0.4426,colliding:false},
+    {id:3, x:0.4468,y:0.6042,colliding:false},{id:4, x:0.5116,y:0.7562,colliding:false},
+    {id:5, x:0.7309,y:0.3852,colliding:false},{id:6, x:0.7650,y:0.4800,colliding:false},
+    {id:7, x:0.8360,y:0.7315,colliding:false},{id:8, x:0.2364,y:0.7371,colliding:false},
+    {id:9, x:0.5193,y:0.1053,colliding:false},{id:10,x:0.7788,y:0.2025,colliding:false},
+    {id:11,x:0.5128,y:0.3681,colliding:false},{id:12,x:0.1427,y:0.8978,colliding:false},
+    {id:13,x:0.7365,y:0.8868,colliding:false},{id:14,x:0.1044,y:0.4664,colliding:false},
+  ],
+  { lambda: 0.35, r: R_MAX, trails: true, fitShear: true }
+);
+
+// ════════════════════════════════════════════════════════════════════════════
+// 8. FIGURE 2 — disordered ⇄ ordered
+// ════════════════════════════════════════════════════════════════════════════
+// Static box (no shear, no trails), same size
+// and particle radius as figure 1. Switches state every 3 s until the user
+// clicks "Disordered" or "Ordered", which shows that state and stops switching.
+// Disordered: uniformly random, pairs 0–1, 2–3, 4–5 overlap. Ordered: jittered
+// rows of 4-4-4-3, all ≥ 0.22 apart (2r = 0.16). Every particle moves 0.05–0.17.
+// Pair 0–1 sits at the right edge of the box.
+(function () {
+  const svgEl = document.getElementById("anim-1b");
+  if (!svgEl) return;
+  const R = R_MAX;
+  const TRANS_MS = 400, SWITCH_MS = 3000;
+  const STATES = [
+    {id:0, dis:[0.8038,0.2656], ord:[0.8713,0.3514]},
+    {id:1, dis:[0.8202,0.1709], ord:[0.8549,0.0900]},
+    {id:2, dis:[0.3317,0.3986], ord:[0.4167,0.3696]},
+    {id:3, dis:[0.3110,0.4869], ord:[0.1899,0.3671]},
+    {id:4, dis:[0.1754,0.6253], ord:[0.3335,0.6581]},
+    {id:5, dis:[0.1000,0.6738], ord:[0.0900,0.6137]},
+    {id:6, dis:[0.4546,0.7539], ord:[0.4483,0.9013]},
+    {id:7, dis:[0.6258,0.4785], ord:[0.6385,0.3931]},
+    {id:8, dis:[0.5843,0.2458], ord:[0.5510,0.0923]},
+    {id:9, dis:[0.3293,0.1739], ord:[0.3138,0.1243]},
+    {id:10,dis:[0.8254,0.6086], ord:[0.8031,0.6644]},
+    {id:11,dis:[0.6926,0.8009], ord:[0.7225,0.9034]},
+    {id:12,dis:[0.5986,0.6435], ord:[0.5715,0.6030]},
+    {id:13,dis:[0.1442,0.2181], ord:[0.0900,0.1424]},
+    {id:14,dis:[0.2118,0.9051], ord:[0.1494,0.8984]},
+  ];
+
+  setShearFit(svgEl, 0.35, true);              // same box size as figure 1, centred
+  const { boxPoly, circleGroup } = buildSVG(svgEl);   // trails off
+  const words = document.querySelectorAll("#sec-1b .state-word");   // the words in the paragraph
+
+  const positions = k => STATES.map(s => ({ id: s.id, x: s[k][0], y: s[k][1], colliding: false }));
+  const setActive = k => words.forEach(w => w.classList.toggle("active", w.dataset.state === k));
+
+  let current = "dis", pts = markOverlaps(positions("dis"), R), raf = null;
+
+  function show(k) {
+    setActive(k);
+    if (k === current) return;
+    current = k;
+    const from = pts.map(p => ({ ...p })), to = positions(k);
+    const t0 = performance.now();
+    cancelAnimationFrame(raf);
+    function frame(now) {
+      const t = Math.min((now - t0) / TRANS_MS, 1), e = d3.easeCubicInOut(t);
+      pts = markOverlaps(from.map((p, i) => ({
+        id: p.id, x: p.x + (to[i].x - p.x) * e, y: p.y + (to[i].y - p.y) * e
+      })), R);
+      drawFrame(svgEl, boxPoly, circleGroup, pts, R, 0);
+      if (t < 1) raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  const timer = setInterval(() => show(current === "dis" ? "ord" : "dis"), SWITCH_MS);
+  words.forEach(w => {
+    const pick = () => { clearInterval(timer); show(w.dataset.state); };   // user took control: stop switching
+    w.addEventListener("click", pick);
+    w.addEventListener("keydown", ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); }
+    });
+  });
+
+  setActive(current);
+  drawFrame(svgEl, boxPoly, circleGroup, pts, R, 0);
+})();
+
+// ════════════════════════════════════════════════════════════════════════════
+// 9. INTERACTIVE DRAG PANEL — section 2
+//    Same particles as figures 1–2: N = 15, radius R_MAX, λ = 0.35 (as figure 1).
+//    Starts from a random layout that always has at least one overlap at rest.
+//    Shear: particles turn red when they overlap at any point of the deformation;
+//    on the way back the box simply returns to its initial state (no displacement)
+//    and red fades back to green, except for particles still overlapping at rest.
+// ════════════════════════════════════════════════════════════════════════════
+(function () {
+  const N = 15, R = R_MAX, LAMBDA = 0.35;
+
+  const svgEl = document.getElementById("svg-drag");
+  if (!svgEl) return;
+  setShearFit(svgEl, LAMBDA);                       // keep the sheared box in frame
+  const { boxPoly, circleGroup } = buildSVG(svgEl);
+
+  // Random layout inside the box, re-drawn until at least one pair overlaps at rest
+  function randomParticles() {
+    let pts;
+    do {
+      pts = Array.from({ length: N }, (_, i) => ({
+        id: i, x: R + Math.random() * (1 - 2*R), y: R + Math.random() * (1 - 2*R), colliding: false
+      }));
+    } while (!pts.some(p => overlapsAny(p, pts, R)));
+    return pts;
+  }
+
+  // Particles that overlap anywhere in the deformation (λ sampled from 0 to LAMBDA)
+  function collidersOverCycle(pts) {
+    const ids = new Set();
+    for (let k = 0; k <= 60; k++) {
+      const s = applyShear(pts, LAMBDA * k / 60);
+      s.forEach(p => { if (overlapsAny(p, s, R)) ids.add(p.id); });
+    }
+    return ids;
+  }
+
+  let particles, dragCycles, busy = false;
+  let collisionStreak = 0;     // shear attempts with collisions in a row
+  let everSucceeded   = false; // has the user ever achieved zero collisions?
+
+  const feedbackEl = document.getElementById("drag-feedback");
+  const successEl  = document.getElementById("drag-success");
+  const collEl     = document.getElementById("drag-coll");
+  const cyclesEl   = document.getElementById("drag-cycles");
+  const panelEl    = svgEl.closest(".section-visual");
+
+  function showFeedback(html) {
+    feedbackEl.style.display = "";
+    feedbackEl.innerHTML = html;
+    feedbackEl.classList.remove("hidden");
+  }
+
+  function showSuccess(html) {
+    // Sits below the "try again" paragraph if it was shown, otherwise directly
+    // below the main paragraph (the empty feedback slot is collapsed).
+    if (feedbackEl.classList.contains("hidden")) feedbackEl.style.display = "none";
+    successEl.innerHTML = html;
+    successEl.classList.remove("hidden");
+  }
+
+  // Redraw at rest, recolouring overlaps, and make the particles draggable
+  const dragBeh = d3.drag()
+    .on("start", function() { d3.select(this).raise(); })
+    .on("drag", function(event, d) {
+      if (busy) return;
+      const { scale, ox, oy } = measure(svgEl);
+      const [px, py] = d3.pointer(event, svgEl);
+      d.x = Math.max(R, Math.min(L - R, (px - ox) / scale));
+      d.y = Math.max(R, Math.min(L - R, (py - oy) / scale));
+      draw();
+    });
+
+  function draw() {
+    markOverlaps(particles, R);
+    drawFrame(svgEl, boxPoly, circleGroup, particles, R, 0);
+    circleGroup.selectAll("circle").attr("cursor", "grab").call(dragBeh);
+    collEl.textContent = particles.filter(p => p.colliding).length;
+  }
+
+  function reset() {
+    particles = randomParticles(); dragCycles = 0; busy = false;
+    cyclesEl.textContent = 0;
+    draw();
+  }
+
+  function onCycleDone(colliders) {
+    if (colliders.size > 0) {
+      collisionStreak++;
+      showFeedback(collisionStreak === 1
+        ? `<p>Ah, it seems like you missed a few, but that's alright! The box has returned to its ` +
+          `initial state, so you can rearrange the particles that collided. Try to get no collisions this time.</p>`
+        : `<p>Nope, you still had some collisions. Try again!</p>`);
+      return;
+    }
+    collisionStreak = 0;
+    confetti(panelEl);
+    if (everSucceeded) return;
+    everSucceeded = true;
+    showSuccess(
+      `<p>Yayy! You've done it! There are no more collisions, and your system is now organised ` +
+      `into what we might call an ordered state! </p>` +
+      `<div class="scroll-hint">Scroll<span class="arrow">↓</span></div>`
+    );
+    // Unlock the next sections: they now fade in as the user scrolls to them
+    const hint = successEl.querySelector(".scroll-hint");
+    ["sec-central", "sec-3"].forEach(id => document.getElementById(id).classList.remove("locked"));
+    revealOnScroll(document.getElementById("sec-central"), () => {
+      hint.classList.add("done");
+      startCentralControl();
+    });
+    revealOnScroll(document.getElementById("sec-3"));
+  }
+
+  function runCycle() {
+    if (busy) return;
+    busy = true;
+    markOverlaps(particles, R);
+    const c = shearCycleColors(R);
+    const colliders = collidersOverCycle(particles);
+
+    animateShear(svgEl, boxPoly, circleGroup, particles, R, 0, LAMBDA, ANIM_MS, () => {
+      colliders.forEach(id => c.hit.add(id));      // catch any overlap missed between frames
+      collEl.textContent = colliders.size;
+      setTimeout(() => {
+        animateShear(svgEl, boxPoly, circleGroup, particles, R, LAMBDA, 0, ANIM_RET, () => {
+          cyclesEl.textContent = ++dragCycles;
+          busy = false;
+          draw();
+          collEl.textContent = colliders.size;
+          onCycleDone(colliders);
+        }, c.back);
+      }, PAUSE_MS);
+    }, c.out);
+  }
+
+  document.getElementById("btn-shear-drag").addEventListener("click", runCycle);
+  document.getElementById("btn-reset-drag").addEventListener("click", reset);
+
+  reset();
+})();
+
+// ════════════════════════════════════════════════════════════════════════════
+// 10. FIGURE 3 — organisation through central control (section sec-central)
+//     A hand cursor picks up the particles one by one and drags each to a spot
+//     in an ordered layout. Starts the first time the section is revealed, then
+//     loops with a fresh random (overlapping) start each time.
+//     Ordered layout: 5 jittered rows of 3. Rows are ≥ 0.176 apart vertically
+//     (2r = 0.16), so particles in different rows never meet under shear, and
+//     particles in the same row keep their spacing — collision-free at any λ.
+// ════════════════════════════════════════════════════════════════════════════
+const startCentralControl = (function () {
+  const svgEl = document.getElementById("svg-central");
+  if (!svgEl) return () => {};
+  const N = 15, R = R_MAX;
+  const REACH_MS = 450, GRAB_MS = 150, DRAG_MS = 550, START_MS = 800, END_HOLD_MS = 2500;
+  const REST = { x: 1.08, y: 0.95 };                 // where the hand waits (box units)
+
+  setShearFit(svgEl, 0.35, true);                    // same box size as figure 1, centred
+  const { svg, boxPoly, circleGroup } = buildSVG(svgEl);
+  const hand = makeHand(svg);
+
+  const wait  = ms => new Promise(res => setTimeout(res, ms));
+  const tween = (ms, fn) => new Promise(res => {     // fn(eased t in 0..1) every frame
+    const t0 = performance.now();
+    (function frame(now) {
+      const t = Math.min((now - t0) / ms, 1);
+      fn(d3.easeCubicInOut(t));
+      if (t < 1) requestAnimationFrame(frame); else res();
+    })(t0);
+  });
+  const lerp = (a, b, e) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+
+  function randomStart() {
+    let pts;
+    do {
+      pts = Array.from({ length: N }, (_, i) => ({
+        id: i, x: R + Math.random() * (1 - 2*R), y: R + Math.random() * (1 - 2*R), colliding: false
+      }));
+    } while (!pts.some(p => overlapsAny(p, pts, R)));
+    return pts;
+  }
+
+  function orderedLayout() {
+    const out = [];
+    for (let row = 0; row < 5; row++) {
+      const y = 0.1 + 0.2 * row + (Math.random() - 0.5) * 0.024;
+      const shift = (Math.random() - 0.5) * 0.1;
+      for (let col = 0; col < 3; col++)
+        out.push({ x: 0.2 + 0.3 * col + shift + (Math.random() - 0.5) * 0.04, y });
+    }
+    return out;
+  }
+
+  // Give each particle a target, keeping the total distance short (pairwise swaps)
+  function assignTargets(pts, slots) {
+    const idx = pts.map((_, i) => i);
+    const cost = (i, j) => distRaw(pts[i], slots[j]);
+    for (let improved = true; improved; ) {
+      improved = false;
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+        if (cost(i, idx[j]) + cost(j, idx[i]) < cost(i, idx[i]) + cost(j, idx[j]) - 1e-9) {
+          [idx[i], idx[j]] = [idx[j], idx[i]]; improved = true;
+        }
+      }
+    }
+    return pts.map((_, i) => slots[idx[i]]);
+  }
+
+  // Next particle: nearest to the hand whose target spot is currently free
+  function pickNext(todo, pts, targets, cursor) {
+    const free = id => !pts.some(o => o.id !== id && distRaw(o, targets[id]) < 2 * R);
+    const ids = [...todo];
+    const pool = ids.filter(free).length ? ids.filter(free) : ids;
+    return pool.reduce((a, b) => distRaw(pts[a], cursor) <= distRaw(pts[b], cursor) ? a : b);
+  }
+
+  let particles = randomStart(), cursor = { ...REST };
+
+  function render() {
+    markOverlaps(particles, R);
+    drawFrame(svgEl, boxPoly, circleGroup, particles, R, 0);
+    const { scale, ox, oy } = measure(svgEl);
+    hand.moveTo(ox + cursor.x * scale, oy + cursor.y * scale);
+  }
+
+  async function loop() {
+    for (;;) {
+      particles = randomStart();
+      const targets = assignTargets(particles, orderedLayout());
+      cursor = { ...REST };
+      render();
+      await wait(START_MS);
+
+      const todo = new Set(particles.map(p => p.id));
+      while (todo.size) {
+        const id = pickNext(todo, particles, targets, cursor);
+        const p = particles[id];
+        circleGroup.selectAll("circle").filter(d => d.id === id).raise();
+
+        const c0 = { ...cursor };
+        await tween(REACH_MS, e => { cursor = lerp(c0, p, e); render(); });   // reach
+        hand.grab(true);  await wait(GRAB_MS);                                 // grab
+        const p0 = { x: p.x, y: p.y };
+        await tween(DRAG_MS, e => {                                            // drag
+          Object.assign(p, lerp(p0, targets[id], e));
+          cursor = { x: p.x, y: p.y };
+          render();
+        });
+        hand.grab(false); await wait(GRAB_MS);                                 // release
+        todo.delete(id);
+      }
+      const c0 = { ...cursor };
+      await tween(REACH_MS, e => { cursor = lerp(c0, REST, e); render(); });
+      await wait(END_HOLD_MS);
+    }
+  }
+
+  render();
+  let started = false;
+  return () => { if (!started) { started = true; loop(); } };
+})();
+
+// Hand cursor drawn in SVG (open hand / closed fist), on top of the particles.
+// The palm centre sits on the point passed to moveTo().
+function makeHand(svg) {
+  const g = svg.append("g").attr("pointer-events", "none");
+  const inner = g.append("g").attr("transform", "scale(1.3) translate(0,-2)");
+  const shape = sel => sel.attr("fill", "#f4f1ea").attr("stroke", "#1a1a1a")
+                          .attr("stroke-width", 1).attr("stroke-linejoin", "round");
+  const open = inner.append("g"), fist = inner.append("g").style("display", "none");
+  const fingerX = [-5.4, -1.8, 1.8, 5.4];
+  fingerX.forEach((x, i) => shape(open.append("rect")
+    .attr("x", x - 1.8).attr("y", [-13, -15, -14.5, -12][i]).attr("width", 3.6).attr("height", 12).attr("rx", 1.8)));
+  shape(open.append("rect").attr("x", -12).attr("y", -2).attr("width", 3.6).attr("height", 9).attr("rx", 1.8)
+    .attr("transform", "rotate(-40,-10.2,2.5)"));                                   // thumb
+  fingerX.forEach(x => shape(fist.append("rect")
+    .attr("x", x - 1.8).attr("y", -7).attr("width", 3.6).attr("height", 6).attr("rx", 1.8)));   // knuckles
+  [open, fist].forEach(h => shape(h.append("rect")
+    .attr("x", -7.5).attr("y", -4).attr("width", 15).attr("height", 12).attr("rx", 4)));     // palm
+  return {
+    moveTo: (px, py) => g.attr("transform", `translate(${px},${py})`),
+    grab:   on => { open.style("display", on ? "none" : null); fist.style("display", on ? null : "none"); },
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 11. AUTONOMOUS SIMULATION — shared by section 3 (svg-auto) and the
+//     active-particles box (svg-active).
+//     Same particles as the other boxes: N = 15, radius R_MAX. Fixed λ = 0.25,
+//     colliders displaced by 1.0 r in a random direction. Only the play speed
+//     is adjustable. Stops automatically when a cycle completes with zero collisions.
+//
+//     autoSim(ids, hooks)
+//       ids:   { svg, play, step, reset, speed, speedVal, cycle, coll }  (element ids)
+//       opts:  lambda  — strain amplitude γ (default 0.25)
+//              n       — number of particles (default 13)
+//              r       — particle radius in box units (default R_MAX = 0.08);
+//                        (colliders are displaced by disp · r)
+//              disp    — displacement of colliders, in units of r (default 1.0)
+//              (lambda, n, r and disp may also be functions, read live — e.g. sliders;
+//               call the returned redraw() after a change, reset() after n)
+//              draggable — particles can be dragged while the sim is idle
+//              collide — "endpoints" (default: overlap at rest or at full shear)
+//                        or "path" (overlap anywhere in the cycle, periodic in
+//                        the sheared box; also switches to the wrapped view)
+//       hooks: onReset()                    — after a reset (also at load)
+//              onCycle(cycle, active, playing) — after each cycle; active = particles
+//                                             colliding, counted at full shear
+//              onOrganised()                — a cycle with zero collisions (every time)
+// ════════════════════════════════════════════════════════════════════════════
+function autoSim(ids, hooks = {}, opts = {}) {
+  const val = v => typeof v === "function" ? v() : v;
+  const getN      = () => Math.round(val(opts.n ?? 13));
+  const getR      = () => val(opts.r ?? R_MAX);
+  const getLambda = () => val(opts.lambda ?? 0.25);
+  const detect = opts.collide === "path" ? detectCollisionsPath : detectCollisionsBoth;
+  const $ = id => document.getElementById(id);
+  const svgEl = $(ids.svg);
+  if (!svgEl) return;
+  const getSpeed = bindSlider(ids.speed, ids.speedVal, v => v.toFixed(2)+"×");
+  if (opts.collide === "path") setWrapView(svgEl);   // particles wrap inside the sheared box
+  setShearFit(svgEl, getLambda());                  // keep the sheared box in frame
+  const { boxPoly, circleGroup } = buildSVG(svgEl);
+  const panelEl = svgEl.closest(".section-visual");
+
+  let particles = makeParticles(getN());
+  let cycle = 0, playing = false, busy = false, timer = null;
+  let gen = 0;                                      // bumped by reset; stale cycle callbacks stop
+
+  const cycleEl = $(ids.cycle);
+  const collEl  = $(ids.coll);
+  const btnPP   = $(ids.play);
+
+  // Dragging (opts.draggable): only between cycles; overlaps at rest update live
+  const dragBeh = d3.drag()
+    .on("start", function () { if (!busy) d3.select(this).raise(); })
+    .on("drag", function (event, d) {
+      if (busy) return;
+      const { scale, ox, oy } = measure(svgEl);
+      const [px, py] = d3.pointer(event, svgEl);
+      d.x = Math.max(0, Math.min(L, (px - ox) / scale));
+      d.y = Math.max(0, Math.min(L, (py - oy) / scale));
+      redraw();
+    });
+
+  function draw(pts, r, lam) {
+    drawFrame(svgEl, boxPoly, circleGroup, pts, r, lam);
+    if (opts.draggable) circleGroup.selectAll("circle").attr("cursor", "grab").call(dragBeh);
+  }
+
+  // Redraw at rest with the current radius and λ (after a slider change or a drag)
+  function redraw() {
+    setShearFit(svgEl, getLambda());
+    if (busy) return;                               // takes effect at the end of the cycle
+    setStats(detectCollisionsBoth(particles, 0, getR()));
+    draw(particles, getR(), 0);
+  }
+
+  function setStats(c) {
+    cycleEl.textContent = cycle;
+    collEl.textContent  = c;
+  }
+
+  function stopPlaying() {
+    playing = false;
+    if (btnPP) { btnPP.textContent = "Play"; btnPP.classList.remove("active"); }
+    if (timer) clearTimeout(timer);
+  }
+
+  function reset() {
+    stopPlaying();
+    particles = makeParticles(getN()); cycle = 0; busy = false; gen++;
+    setStats(detectCollisionsBoth(particles, 0, getR()));   // overlaps at rest show red before Play
+    draw(particles, getR(), 0);
+    if (hooks.onReset) hooks.onReset();
+  }
+
+  function runCycle(speed = 1) {
+    if (busy) return;
+    busy = true;
+    const lam = getLambda(), r = getR(), disp = val(opts.disp ?? 1.0) * r;
+    setShearFit(svgEl, lam);
+    const ms = v => Math.round(v / speed);
+    const g = gen;
+    const stale = () => { if (g === gen) return false; draw(particles, getR(), 0); return true; };
+
+    animateShear(svgEl, boxPoly, circleGroup, particles, r, 0, lam, ms(ANIM_MS), () => {
+      if (stale()) return;
+      const n = detect(particles, lam, r);
+      const spts = applyShear(particles, lam);
+      spts.forEach((p,i) => p.colliding = particles[i].colliding);
+      draw(spts, r, lam); setStats(n);
+
+      setTimeout(() => {
+        if (stale()) return;
+        animateShear(svgEl, boxPoly, circleGroup, particles, r, lam, 0, ms(ANIM_RET), () => {
+          if (stale()) return;
+          const before = particles.map(p=>({...p}));
+          particles = displaceColliders(particles, disp);
+          cycle++;
+          if (hooks.onCycle) hooks.onCycle(cycle, n, playing);
+          animateDisplace(svgEl, boxPoly, circleGroup, before, particles, r, ms(DISP_ANIM), () => {
+            if (stale()) return;
+            busy = false;
+            setShearFit(svgEl, getLambda());          // pick up slider changes made mid-cycle
+            const remaining = detectCollisionsBoth(particles, 0, getR());
+            setStats(remaining);
+            draw(particles, getR(), 0);
+
+            // Stop if zero collisions detected — system has self-organised
+            if (n === 0) {
+              stopPlaying();
+              confetti(panelEl);
+              if (hooks.onOrganised) hooks.onOrganised();
+              return;
+            }
+            if (playing) timer = setTimeout(() => runCycle(getSpeed()), ms(AUTO_GAP));
+          });
+        });
+      }, ms(PAUSE_MS));
+    });
+  }
+
+  if (btnPP) btnPP.addEventListener("click", function() {
+    playing = !playing;
+    this.textContent = playing ? "Pause" : "Play";
+    this.classList.toggle("active", playing);
+    if (playing && !busy) runCycle(getSpeed());
+    else if (!playing && timer) clearTimeout(timer);
+  });
+
+  const btnStep = $(ids.step);
+  if (btnStep) btnStep.addEventListener("click", () => {
+    if (busy) return;
+    stopPlaying();
+    runCycle();
+  });
+
+  const btnReset = $(ids.reset);
+  if (btnReset) btnReset.addEventListener("click", reset);
+
+  reset();
+  return { reset, redraw };
+}
+
+// ── Section 3: local interactions ───────────────────────────────────────────
+// "This might take a while" side note after 3 played cycles; it fades out once
+// the system organises. The first organised cycle shows the success text and
+// unlocks the next section (sec-lorem), revealed on scroll.
+(function () {
+  const slowNote  = document.getElementById("auto-slow-note");
+  const successEl = document.getElementById("auto-success");
+  let organised = false;
+
+  autoSim({
+    svg: "svg-auto", play: "btn-playpause", step: "btn-step", reset: "btn-reset-auto",
+    speed: "sl-speed", speedVal: "vl-speed", cycle: "cycle-count", coll: "coll-count",
+  }, {
+    onCycle(cycle, active, playing) {
+      if (!organised && playing && cycle >= 3 && slowNote) slowNote.classList.add("shown");
+    },
+    onOrganised() {
+      if (slowNote) slowNote.classList.remove("shown");
+      if (organised) return;
+      organised = true;
+      successEl.classList.remove("hidden");
+      const lorem = document.getElementById("sec-lorem");
+      lorem.classList.remove("locked");
+      revealOnScroll(lorem, () => successEl.querySelector(".scroll-hint").classList.add("done"));
+      ["sec-more", "sec-what"].forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.remove("locked");
+        revealOnScroll(el);
+      });
+    },
+  });
+})();
+
+// ════════════════════════════════════════════════════════════════════════════
+// 12. LINE GRAPH
+//     lineGraph(svgEl, { xLabel, yLabel, yMax, xMin }) → { add(x, y), clear() }
+//     One series, redrawn on every add. x axis grows with the data (at least
+//     xMin wide); y axis is fixed at 0..yMax. Hover shows a crosshair and the
+//     nearest point's values.
+// ════════════════════════════════════════════════════════════════════════════
+function lineGraph(svgEl, { xLabel, yLabel, yMax, xMin = 10 }) {
+  const svg = d3.select(svgEl);
+  const M = { top: 14, right: 16, bottom: 36, left: 40 };
+  const data = [];
+
+  const gX     = svg.append("g").attr("class", "axis");
+  const gY     = svg.append("g").attr("class", "axis");
+  const path   = svg.append("path").attr("class", "series");
+  const last   = svg.append("circle").attr("class", "last-dot").attr("r", 4).style("display", "none");
+  const cross  = svg.append("line").attr("class", "cross").style("display", "none");
+  const hover  = svg.append("circle").attr("class", "hover-dot").attr("r", 5).style("display", "none");
+  const xTitle = svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle").text(xLabel);
+  const yTitle = svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle").text(yLabel);
+  const hit    = svg.append("rect").attr("fill", "transparent");
+  const tip    = d3.select(svgEl.parentNode).append("div").attr("class", "graph-tip");
+
+  let x, y;
+
+  function render() {
+    const W = svgEl.clientWidth, H = svgEl.clientHeight;
+    if (!W || !H) return;
+    const xMax = Math.max(xMin, data.length ? data[data.length - 1].x : 0);
+    x = d3.scaleLinear().domain([0, xMax]).range([M.left, W - M.right]);
+    y = d3.scaleLinear().domain([0, yMax]).range([H - M.bottom, M.top]);
+    const xTicks = Math.min(6, xMax);
+
+    gX.attr("transform", `translate(0,${H - M.bottom})`).call(d3.axisBottom(x).ticks(xTicks).tickFormat(d3.format("d")));
+    gY.attr("transform", `translate(${M.left},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format("d")));
+    xTitle.attr("x", (M.left + W - M.right) / 2).attr("y", H - 6);
+    yTitle.attr("transform", `translate(11,${(M.top + H - M.bottom) / 2}) rotate(-90)`);
+    hit.attr("x", M.left).attr("y", M.top).attr("width", W - M.left - M.right).attr("height", H - M.top - M.bottom);
+
+    path.attr("d", d3.line().x(d => x(d.x)).y(d => y(d.y))(data));
+    const d = data[data.length - 1];
+    last.style("display", d ? null : "none");
+    if (d) last.attr("cx", x(d.x)).attr("cy", y(d.y));
+  }
+
+  hit.on("mousemove", e => {
+    if (!data.length) return;
+    const [mx] = d3.pointer(e, svgEl);
+    const xv = x.invert(mx);
+    const d = data[d3.minIndex(data, p => Math.abs(p.x - xv))];
+    const px = x(d.x), py = y(d.y);
+    cross.style("display", null).attr("x1", px).attr("x2", px).attr("y1", y(yMax)).attr("y2", y(0));
+    hover.style("display", null).attr("cx", px).attr("cy", py);
+    const flip = px > svgEl.clientWidth / 2;
+    tip.style("opacity", 1).html(`${xLabel} ${d.x}<br>${yLabel}: ${d.y}`)
+      .style("left", flip ? null : `${px + 10}px`)
+      .style("right", flip ? `${svgEl.clientWidth - px + 10}px` : null)
+      .style("top", `${py - 10}px`);
+  }).on("mouseleave", () => {
+    cross.style("display", "none"); hover.style("display", "none"); tip.style("opacity", 0);
+  });
+
+  new ResizeObserver(render).observe(svgEl);
+  render();
+  return {
+    add(xv, yv) { data.push({ x: xv, y: yv }); render(); },
+    clear()     { data.length = 0; render(); },
+    setYMax(v)  { yMax = v; render(); },
+  };
+}
+
+// ── Active particles vs cycles (static equilibrium) ─────────────────────────
+// Same rules as section 3. After every cycle, the number of particles that
+// collided (at full shear) is added to the graph; Reset clears it.
+// Settings: γ (strain amplitude), number of particles, radius (box units).
+// 50 particles of r = 0.04 cover about the same area fraction (~25%) as 13 of
+// r = 0.08; in offline runs this organised in ~65 cycles (median).
+const ACTIVE_SIM = { lambda: 0.25, n: 100, r: 0.02 };
+(function () {
+  const graphEl = document.getElementById("graph-active");
+  if (!graphEl) return;
+  const graph = lineGraph(graphEl, { xLabel: "Cycle", yLabel: "Active particles", yMax: ACTIVE_SIM.n });
+  autoSim({
+    svg: "svg-active", play: "btn-playpause-active", step: "btn-step-active", reset: "btn-reset-active",
+    speed: "sl-speed-active", speedVal: "vl-speed-active",
+    cycle: "cycle-count-active", coll: "coll-count-active",
+  }, {
+    onReset: () => graph.clear(),
+    onCycle: (cycle, active) => graph.add(cycle, active),
+  }, ACTIVE_SIM);
+})();
+
+// ── Dynamic equilibrium ─────────────────────────────────────────────────────
+// Same particles, larger strain (DYN_SIM.lambda), collisions checked over the whole
+// cycle. At this strain no arrangement of 13 particles avoids every collision,
+// so the system never stops; the number of active particles falls to a plateau.
+// Settings: γ (strain amplitude), number of particles, radius (box units).
+const DYN_SIM = { lambda: 0.4, n: 250, r: 0.02 };
+(function () {
+  const graphEl = document.getElementById("graph-dyn");
+  if (!graphEl) return;
+  const graph = lineGraph(graphEl, { xLabel: "Cycle", yLabel: "Active particles", yMax: DYN_SIM.n });
+  autoSim({
+    svg: "svg-dyn", play: "btn-playpause-dyn", step: "btn-step-dyn", reset: "btn-reset-dyn",
+    speed: "sl-speed-dyn", speedVal: "vl-speed-dyn",
+    cycle: "cycle-count-dyn", coll: "coll-count-dyn",
+  }, {
+    onReset: () => graph.clear(),
+    onCycle: (cycle, active) => graph.add(cycle, active),
+  }, { ...DYN_SIM, collide: "path" });
+})();
+
+// ── More about the model: free play ─────────────────────────────────────────
+// Same rules as the static-equilibrium box (overlap at rest or at full shear),
+// with every setting on a slider and draggable particles. The particle count
+// resets the box (and the graph); radius and λ apply to the next cycle.
+(function () {
+  const graphEl = document.getElementById("graph-more");
+  if (!graphEl) return;
+  let sim = null;
+  const getN = bindSlider("sl-n-more",      "vl-n-more",      v => Math.round(v).toString(),
+                          () => sim && sim.reset());
+  const getR = bindSlider("sl-r-more",      "vl-r-more",      v => v.toFixed(3),
+                          () => sim && sim.redraw());
+  const getL = bindSlider("sl-lambda-more", "vl-lambda-more", v => v.toFixed(2),
+                          () => sim && sim.redraw());
+  const getD = bindSlider("sl-disp-more",   "vl-disp-more",   v => v.toFixed(2) + " r");   // in units of r
+  const graph = lineGraph(graphEl, { xLabel: "Cycle", yLabel: "Active particles", yMax: Math.round(getN()) });
+  sim = autoSim({
+    svg: "svg-more", play: "btn-playpause-more", step: "btn-step-more", reset: "btn-reset-more",
+    speed: "sl-speed-more", speedVal: "vl-speed-more",
+    cycle: "cycle-count-more", coll: "coll-count-more",
+  }, {
+    onReset: () => { graph.clear(); graph.setYMax(Math.round(getN())); },
+    onCycle: (cycle, active) => graph.add(cycle, active),
+  }, { n: getN, r: getR, lambda: getL, disp: getD, draggable: true });
+})();
+
+
+// ════════════════════════════════════════════════════════════════════════════
+// 13. SKIP BOX — "Been here before?"
+//     Skip: unlockAll() removes .locked from every locked section and registers
+//     it for scroll reveal (with the same start-up callback the normal unlock
+//     uses, see ON_UNLOCK_REVEAL). ×: hides the box until the page is reloaded.
+// ════════════════════════════════════════════════════════════════════════════
+const ON_UNLOCK_REVEAL = { "sec-central": startCentralControl };
+
+function unlockAll() {
+  document.querySelectorAll(".locked").forEach(el => {
+    el.classList.remove("locked");
+    revealOnScroll(el, ON_UNLOCK_REVEAL[el.id]);
+  });
+}
+
+(function () {
+  const box = document.getElementById("skip-box");
+  if (!box) return;
+  document.getElementById("skip-close").addEventListener("click", () => box.classList.add("gone"));
+  document.getElementById("skip-btn").addEventListener("click", function () {
+    unlockAll();
+    this.textContent = "Unlocked";
+    this.disabled = true;
+  });
+})();
+
+</script>
+</body>
+</html>
